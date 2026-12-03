@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>待办</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0a0a0a;
+      --panel: #141414;
+      --line: #2a2a2a;
+      --text: #f3f3f3;
+      --muted: #8a8a8a;
+      --faint: #5c5c5c;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    main {
+      width: min(480px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 72px 0 48px;
+    }
+
+    h1 {
+      margin: 0 0 28px;
+      font-size: 28px;
+      font-weight: 560;
+      letter-spacing: 0.04em;
+    }
+
+    form {
+      display: flex;
+      gap: 8px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+      padding: 0 14px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--panel);
+      color: var(--text);
+      font: inherit;
+      font-size: 15px;
+      outline: none;
+    }
+
+    input[type="text"]:focus {
+      border-color: #4a4a4a;
+    }
+
+    input[type="text"]::placeholder {
+      color: var(--faint);
+    }
+
+    button {
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .add {
+      height: 44px;
+      padding: 0 16px;
+      border: 0;
+      border-radius: 10px;
+      background: #f3f3f3;
+      color: #111;
+      font-size: 15px;
+      font-weight: 560;
+    }
+
+    .add:hover { background: #fff; }
+
+    ul {
+      list-style: none;
+      margin: 18px 0 0;
+      padding: 0;
+    }
+
+    li {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 48px;
+      padding: 8px 4px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    li.done .text {
+      color: var(--muted);
+      text-decoration: line-through;
+    }
+
+    .check {
+      width: 18px;
+      height: 18px;
+      margin: 0;
+      accent-color: #f3f3f3;
+      cursor: pointer;
+      flex: none;
+    }
+
+    .text {
+      flex: 1;
+      min-width: 0;
+      font-size: 15px;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+
+    .remove {
+      width: 28px;
+      height: 28px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--faint);
+      font-size: 18px;
+      line-height: 1;
+    }
+
+    .remove:hover {
+      background: #1e1e1e;
+      color: var(--text);
+    }
+
+    .empty,
+    .count {
+      margin: 16px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .empty { padding: 28px 0; text-align: center; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>待办</h1>
+    <form id="form">
+      <input id="input" type="text" placeholder="写下要做的事" autocomplete="off" maxlength="500">
+      <button class="add" type="submit">添加</button>
+    </form>
+    <p id="empty" class="empty" hidden>还没有任务</p>
+    <ul id="list"></ul>
+    <p id="count" class="count"></p>
+  </main>
+  <script>
+    const KEY = "todo.items";
+    const form = document.getElementById("form");
+    const input = document.getElementById("input");
+    const list = document.getElementById("list");
+    const empty = document.getElementById("empty");
+    const count = document.getElementById("count");
+
+    function load() {
+      try {
+        const data = JSON.parse(localStorage.getItem(KEY) || "[]");
+        if (!Array.isArray(data)) return [];
+        return data.filter((item) => item && typeof item.text === "string" && typeof item.id === "string");
+      } catch {
+        return [];
+      }
+    }
+
+    let items = load();
+
+    function save() {
+      localStorage.setItem(KEY, JSON.stringify(items));
+    }
+
+    function render() {
+      list.replaceChildren();
+      for (const item of items) {
+        const li = document.createElement("li");
+        if (item.done) li.className = "done";
+
+        const check = document.createElement("input");
+        check.type = "checkbox";
+        check.className = "check";
+        check.checked = item.done;
+        check.setAttribute("aria-label", "标记完成");
+        check.addEventListener("change", () => {
+          item.done = check.checked;
+          save();
+          render();
+        });
+
+        const text = document.createElement("span");
+        text.className = "text";
+        text.textContent = item.text;
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "remove";
+        remove.textContent = "×";
+        remove.setAttribute("aria-label", "删除");
+        remove.addEventListener("click", () => {
+          items = items.filter((entry) => entry.id !== item.id);
+          save();
+          render();
+        });
+
+        li.append(check, text, remove);
+        list.append(li);
+      }
+
+      const left = items.filter((item) => !item.done).length;
+      empty.hidden = items.length > 0;
+      count.textContent = items.length === 0 ? "" : left + " 项未完成";
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const text = input.value.trim();
+      if (!text) {
+        input.value = "";
+        return;
+      }
+      items.push({ id: crypto.randomUUID(), text, done: false });
+      input.value = "";
+      save();
+      render();
+      input.focus();
+    });
+
+    render();
+  </script>
+</body>
+</html>
